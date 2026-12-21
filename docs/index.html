@@ -43,17 +43,18 @@ form.onsubmit=async e=>{
  answer.textContent=summary
  if(!document.getElementById('ai').checked)return
  const button=form.querySelector('button');button.disabled=true
+ let timer,active=true
  try{
  answer.textContent=summary+'\nLoading Qwen in this browser…'
  const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2')
  env.allowLocalModels=false;env.backends.onnx.wasm.numThreads=1
- generator ??= await pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:'wasm'})
+ generator ??= await Promise.race([pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:'wasm',progress_callback:p=>{if(active&&p.status==='progress'&&p.total>10000000)answer.textContent=summary+'\nDownloading Qwen · '+Math.floor(p.loaded/1048576)+' of '+Math.ceil(p.total/1048576)+' MB'}}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('timeout')),240000)})]);active=false;clearTimeout(timer)
  answer.textContent=summary+'\nGenerating suggestions…'
  const out=await generator([{role:'system',content:'Suggest two read-only diagnostic checks for the supplied event. No invented facts, commands or confirmed causes. Be concise.'},{role:'user',content:summary+'\nQuestion: '+question}],{max_new_tokens:100,do_sample:false,return_full_text:false})
  let reply=out[0].generated_text
  if(Array.isArray(reply))reply=reply.at(-1).content
  answer.textContent=summary+'\n\nQwen suggestions (unverified)\n'+reply
  }catch{answer.textContent=summary+'\nQwen unavailable in this browser. The evidence table remains usable.'}
- finally{button.disabled=false}
+ finally{active=false;clearTimeout(timer);button.disabled=false}
 }
 </script></html>
