@@ -1,0 +1,10 @@
+services:
+  sentinel:
+    build: .
+    gpus: all
+    ports: ["127.0.0.1:8000:8000"]
+    volumes:
+      - ./data:/app/data
+      - models:/root/.cache/huggingface
+volumes:
+  models:

@@ -1,0 +1,16 @@
+data/
+.venv/
+__pycache__/
+.env
+*.db
+*.log
+*.html
+*.ipynb
+*.safetensors
+*.partial
+*.part*
+*.json
+resume.py
+finish_setup.py
+ResumeSetup.cmd
+StartLocal.cmd

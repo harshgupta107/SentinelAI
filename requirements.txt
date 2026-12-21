@@ -1,0 +1,17 @@
+torch>=2.5
+transformers>=4.51,<5
+accelerate
+bitsandbytes
+sentence-transformers>=4,<6
+faiss-cpu
+rank-bm25
+langgraph>=0.4,<2
+langchain-core
+numpy
+pandas
+requests
+matplotlib
+fastapi==0.116.1
+uvicorn[standard]
+gradio==5.50.0
+socksio
