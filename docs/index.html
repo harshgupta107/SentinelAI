@@ -2,9 +2,15 @@
 <style>*{box-sizing:border-box}body{margin:auto;padding:30px 5%;max-width:1280px;background:#091521;color:#edf4ff;font:16px/1.5 system-ui}nav,section,main{display:flex;gap:20px;justify-content:space-between}nav{padding-bottom:22px;border-bottom:1px solid #294054}a,small{color:#6ce5c7}h1{font-size:clamp(28px,5vw,48px);letter-spacing:-2px;margin:32px 0 0}p,footer{color:#adc0d2}input,button,article{color:inherit;background:#102335;border:1px solid #284256;border-radius:10px;font:inherit;padding:14px}input,button{width:100%;text-align:left;margin-bottom:7px}button{cursor:pointer;font-size:14px}button:hover,button[aria-pressed=true]{border-color:#6ce5c7;background:#153838}aside{width:35%;max-height:620px;overflow:auto}article{width:65%;padding:24px}section{margin:20px 0}strong{font-size:26px;display:block}h2{margin:8px 0;line-height:1.25}table{border-collapse:collapse;width:100%;font:13px/1.6 monospace;white-space:nowrap}td,th{padding:9px;text-align:left;border-bottom:1px solid #294054}th{color:#a4bfda}footer{font-size:13px;margin-top:30px}.scroll{overflow:auto;max-height:270px}@media(max-width:740px){main{display:block}aside,article{width:100%}aside{max-height:190px;margin-bottom:20px}article{padding:15px}section{font-size:12px}}</style>
 <nav><b>◈ SentinelAI</b><a href="https://github.com/harshgupta107/SentinelAI">View source ↗</a></nav>
 <h1>Incident explorer</h1><p>Synthetic demo · 15 incident types · All nodes, times and records are fictional</p>
+<div style="padding:18px;border:1px solid #375068;border-radius:14px;margin-bottom:20px">
+<form id="ask"><label for="question"><b>Ask SentinelAI</b></label>
+<input id="question" maxlength="300" required placeholder="Why did the socket reset? Which nodes were affected?">
+<label><input type="checkbox" id="ai" style="width:auto"> Add Qwen analysis in this browser (large first download, several hundred MB)</label>
+<button style="background:#65e2c2;color:#071c21;width:auto;text-align:center;font-weight:bold">Investigate</button></form>
+<div id="answer" role="status" style="white-space:pre-wrap"></div></div>
 <input id=q aria-label="Filter incidents" placeholder="Search by event ID, symptom or node — try E33 or socket">
 <main><aside></aside><article></article></main>
-<footer>Read-only public demo · Keyword filtering and rule-based diagnostics run in your browser. The local edition adds Qwen, LangGraph and simulated recovery. <a href="https://github.com/logpai/loghub/tree/master/BGL">Loghub reference</a></footer>
+<footer>Read-only public demo · Reports use synthetic evidence. Optional Qwen runs locally via Transformers.js. Model assets come from Hugging Face and jsDelivr. The desktop version adds LangGraph and simulated recovery. <a href="https://github.com/logpai/loghub/tree/master/BGL">Loghub reference</a></footer>
 <script>
 const data=Object.fromEntries(['E55','E33','E52','E23','E108','E112','E29','E111','E81','E60','E80','E31','E30','E32','E36'].map((k,i)=>[k,Array.from({length:1+(i+6)%7},(_,j)=>[1000+i*10+j,1735689600+i*3600+j*105,'DEMO-'+(1+(i+j)%4),j%3?'ERROR':'FATAL'])])), titles={"E55":"Kernel memory translation · Data TLB interrupt","E33":"Socket read · Control stream prefix failure","E52":"Kernel data storage interrupt","E23":"Node map creation · Missing child process","E108":"Runtime panic · Execution stopped","E112":"Kernel termination · Invalid CPU header","E29":"Socket link severed after load","E111":"Kernel termination · Reason 1003","E81":"Lustre mount point failure","E60":"Tree network · Packet type mismatch","E80":"Lustre mount failure · Block location","E31":"Socket connection timeout","E30":"Socket connection reset by peer","E32":"Socket link severed during read","E36":"Login directory change · I/O error"}, box=document.querySelector('aside'), report=document.querySelector('article'), q=document.querySelector('input');
 function render(id){
@@ -17,4 +23,37 @@ let note=id==='E55'?'Compare kernel traces and workload changes on the affected 
 report.innerHTML='<small>'+id+' / ROOT CAUSE UNCONFIRMED</small><h2>'+titles[id]+'</h2><section>'+counts.map((n,i)=>'<div><strong>'+n+'</strong>'+['Occurrences','Known nodes','Fatal records'][i]+'</div>').join('')+'</section><p>'+note+'</p><div class=scroll><table><thead><tr><th>Log ID</th><th>Time (UTC)</th><th>Node</th><th>Severity</th></tr></thead><tbody></tbody></table></div>';
 for(let [line,time,node,level] of rows){let tr=report.querySelector('tbody').insertRow();for(let x of [line,new Date(time*1000).toISOString().slice(0,19).replace('T',' '),node,level])tr.insertCell().textContent=x}}
 q.oninput=()=>render();render('E55')
+
+function pick(question){
+ const text=question.toLowerCase()
+ const rules={E55:/\b(tlb|dtlb)\b|memory translation|address translation/,E33:/control stream|control channel/,E30:/peer reset|reset by peer|socket.*reset|reset.*socket/,E31:/socket.*timed? ?out|timed? ?out.*socket/,E52:/storage interrupt/,E36:/chdir|directory change/,E108:/panic/,E60:/tree network|packet type/,E23:/node map/,E80:/block location/,E81:/mount point/,E111:/reason 1003/,E112:/invalid cpu/,E29:/severed after load/,E32:/severed during read/}
+ const exact=text.match(/\be\d+\b/g)
+ if(exact)return [...new Set(exact.map(x=>x.toUpperCase()).filter(x=>data[x]))]
+ return Object.keys(rules).filter(k=>rules[k].test(text))
+}
+let generator
+const answer=document.getElementById('answer'), form=document.getElementById('ask')
+form.onsubmit=async e=>{
+ e.preventDefault()
+ const question=document.getElementById('question').value.trim(), ids=pick(question)
+ if(ids.length!==1){answer.textContent=ids.length?'Multiple matching events. Enter one event ID: '+ids.join(', '):'Insufficient evidence. Try an event ID below or a specific symptom such as socket reset.';return}
+ const id=ids[0];q.value=id;render(id)
+ const rows=data[id], nodes=[...new Set(rows.map(r=>r[2]))]
+ const summary=id+' · '+titles[id]+'\n'+rows.length+' synthetic records across '+nodes.join(', ')+'. Root cause unconfirmed.'
+ answer.textContent=summary
+ if(!document.getElementById('ai').checked)return
+ const button=form.querySelector('button');button.disabled=true
+ try{
+ answer.textContent=summary+'\nLoading Qwen in this browser…'
+ const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2')
+ env.allowLocalModels=false;env.backends.onnx.wasm.numThreads=1
+ generator ??= await pipeline('text-generation','onnx-community/Qwen2.5-0.5B-Instruct',{dtype:'q4',device:'wasm'})
+ answer.textContent=summary+'\nGenerating suggestions…'
+ const out=await generator([{role:'system',content:'Suggest two read-only diagnostic checks for the supplied event. No invented facts, commands or confirmed causes. Be concise.'},{role:'user',content:summary+'\nQuestion: '+question}],{max_new_tokens:100,do_sample:false,return_full_text:false})
+ let reply=out[0].generated_text
+ if(Array.isArray(reply))reply=reply.at(-1).content
+ answer.textContent=summary+'\n\nQwen suggestions (unverified)\n'+reply
+ }catch{answer.textContent=summary+'\nQwen unavailable in this browser. The evidence table remains usable.'}
+ finally{button.disabled=false}
+}
 </script></html>
