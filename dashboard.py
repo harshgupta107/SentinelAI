@@ -2,6 +2,7 @@ import gradio as gr
 import matplotlib.pyplot as plt
 import pandas as pd, time, json
 from datetime import datetime
+from memory_scan import broad_memory, memory_report, MEMORY
 from workflow import db_lock, conn, run_sentinel, df_clean, relevance_gate
 from evidence import remediation_planner,create_simulated_environment,execute_simulated_recovery,verify_recovery
 def create_analytics():
@@ -338,6 +339,11 @@ def dashboard_investigation(
     if not question or not question.strip():
         raise gr.Error("Enter an investigation question.")
 
+    if broad_memory(question):
+        report=memory_report(df_clean)
+        return (report,report,pd.DataFrame(columns=["Step","Tool","Arguments","Status"]),
+                "Direct BGL scan | No model calls","Recovery unavailable for grouped results.",None,get_incident_history())
+
     gate = relevance_gate(question)
 
     if not gate["supported"]:
@@ -452,6 +458,12 @@ with gr.Blocks(
             label="Alert Categories",
             interactive=False
         )
+
+    from guided_chat import mount_chat
+    mount_chat(gr, relevance_gate, run_sentinel, db_lock, df_clean)
+
+    from log_explorer import mount_explorer
+    mount_explorer(gr, df_clean)
 
     with gr.Tab("AI Investigation"):
 

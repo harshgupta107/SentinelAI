@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 import gradio as gr
 from dashboard import dashboard, get_incident_history
+from memory_scan import broad_memory, memory_report, MEMORY
+from workflow import df_clean
 from workflow import run_sentinel, relevance_gate, db_lock
 
 app=FastAPI(title="SentinelAI")
@@ -20,6 +22,9 @@ def history():
 @app.post("/investigate")
 def investigate(body:Query):
     with db_lock:
+        if broad_memory(body.question):
+            report=memory_report(df_clean)
+            return {"status":"SUMMARY","incident_id":None,"verified_summary":report,"corrected_report":report,"missing_tools":[]}
         gate=relevance_gate(body.question)
         if not gate["supported"]:
             return {"status":"INSUFFICIENT_EVIDENCE","gate":gate}
